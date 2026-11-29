@@ -4330,6 +4330,7 @@
     "overall": "Overall volume",
     "overallZeroHint": "0 = no overall volume: each service uses only its own volume.",
     "overallUnlimitedHint": "Unlimited overall volume: every service is unlimited, whatever its own volume.",
+    "basketUnlimitedHint": "Unlimited: this service never uses the overall volume and is never cut.",
     "remaining": "Remaining volume",
     "leftOf": "<l>{{left}}</l> left of <t>{{total}}</t>",
     "usedUp": "Used up",

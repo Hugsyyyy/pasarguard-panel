@@ -65,8 +65,9 @@ class AdminSharedBasket(Base):
 
 
 class AdminBasket(Base):
-    """An admin's own volume in one basket. ``used_traffic`` never exceeds ``data_limit``:
-    whatever does not fit is charged to the shared volume."""
+    """An admin's own volume in one basket. ``data_limit`` None means unlimited (usage of this basket
+    then never reaches the shared volume), 0 means no own volume. ``used_traffic`` never exceeds
+    ``data_limit``: whatever does not fit is charged to the shared volume."""
 
     __tablename__ = "pengu_admin_baskets"
     __table_args__ = (UniqueConstraint("admin_id", "basket_id", name="uq_pengu_admin_basket"),)
@@ -77,7 +78,7 @@ class AdminBasket(Base):
     basket_id: Mapped[int] = mapped_column(
         SqliteCompatibleBigInteger, ForeignKey("pengu_traffic_baskets.id", ondelete="CASCADE"), index=True
     )
-    data_limit: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    data_limit: Mapped[int | None] = mapped_column(BigInteger, default=0, server_default="0", nullable=True)
     used_traffic: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
 
 

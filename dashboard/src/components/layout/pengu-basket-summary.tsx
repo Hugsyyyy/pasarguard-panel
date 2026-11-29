@@ -63,7 +63,7 @@ const TONE_TEXT: Record<Tone, string> = {
   none: 'text-muted-foreground',
 }
 const TONE_BAR: Record<Tone, string> = {
-  ok: 'bg-emerald-500',
+  ok: 'bg-primary',
   low: 'bg-amber-500',
   out: 'bg-destructive',
   none: 'bg-muted-foreground/40',
@@ -71,7 +71,7 @@ const TONE_BAR: Record<Tone, string> = {
 
 /**
  * One volume on one line: its name, then «7.98 TB left of 90.82 TB» (or what is going on when there
- * is nothing to count), and a thin bar of what is left under it.
+ * is nothing to count), and a thin bar of how much of it is used (fuller = less left).
  */
 function VolumeRow({ row }: { row: Row }) {
   const { t } = useTranslation()
@@ -79,7 +79,8 @@ function VolumeRow({ row }: { row: Row }) {
   const tone = toneOf(v, overall)
   const unlimited = v.data_limit == null
   const hasLimit = !unlimited && (v.data_limit ?? 0) > 0
-  const share = hasLimit ? Math.max(0, Math.min(100, ((v.remaining ?? 0) / (v.data_limit as number)) * 100)) : 0
+  const limit = v.data_limit ?? 0
+  const usedShare = hasLimit ? Math.max(0, Math.min(100, ((limit - (v.remaining ?? 0)) / limit) * 100)) : 0
 
   let status: ReactNode
   if (unlimited) status = t('trafficBaskets.unlimited', { defaultValue: 'Unlimited' })
@@ -103,7 +104,7 @@ function VolumeRow({ row }: { row: Row }) {
         <span className={cn('shrink-0 font-medium', tone === 'out' && 'text-destructive')}>{row.name}</span>
         <span className={cn('ms-auto text-end', tone === 'out' ? 'text-destructive' : 'text-muted-foreground')}>{status}</span>
       </div>
-      {hasLimit && <Progress dir="ltr" value={share} className="bg-muted h-1" indicatorClassName={TONE_BAR[tone]} />}
+      {hasLimit && <Progress dir="ltr" value={usedShare} className="bg-muted h-1" indicatorClassName={TONE_BAR[tone]} />}
     </div>
   )
 }

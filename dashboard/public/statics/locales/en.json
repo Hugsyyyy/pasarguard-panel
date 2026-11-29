@@ -4331,11 +4331,11 @@
     "overallZeroHint": "0 = no overall volume: each service uses only its own volume.",
     "overallUnlimitedHint": "Unlimited overall volume: every service is unlimited, whatever its own volume.",
     "remaining": "Remaining volume",
-    "of": "of",
+    "leftOf": "<l>{{left}}</l> left of <t>{{total}}</t>",
     "usedUp": "Used up",
     "unlimited": "Unlimited",
-    "cutOff": "Used up, this service is cut",
-    "noOverall": "No overall volume",
+    "cut": "Used up, cut off",
+    "none": "None",
     "fromOverall": "Uses the overall volume"
   }
 }

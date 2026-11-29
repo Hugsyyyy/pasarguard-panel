@@ -236,7 +236,7 @@ async def _locked_states(db: AsyncSession, admin_ids: Iterable[int]) -> dict[int
             )
         )
     ).all():
-        states[aid].own[basket_id] = Volume(int(limit or 0), int(used or 0))
+        states[aid].own[basket_id] = Volume(None if limit is None else int(limit), int(used or 0))
     for aid, basket_id in (
         await db.execute(
             select(AdminBasketBlock.admin_id, AdminBasketBlock.basket_id).where(
@@ -331,7 +331,10 @@ async def enable_basket_mode(db: AsyncSession, admin: Admin) -> AdminSharedBaske
 
 
 async def disable_basket_mode(db: AsyncSession, admin: Admin) -> None:
-    """Back to one volume: the upstream limit gets the same remaining volume (shared + every basket)."""
+    """Back to one volume: the upstream limit gets the same remaining volume (shared + every basket).
+
+    An unlimited basket adds nothing: only an unlimited shared volume makes the admin unlimited.
+    """
     states = await _locked_states(db, [admin.id])
     state = states.get(admin.id)
     if state is None:
@@ -376,24 +379,30 @@ async def _ensure_own(db: AsyncSession, admin_id: int, basket_id: int) -> None:
         )
 
 
-async def set_basket_limit(db: AsyncSession, admin_id: int, basket_id: int, data_limit: int) -> None:
-    if data_limit < 0:
+async def set_basket_limit(db: AsyncSession, admin_id: int, basket_id: int, data_limit: int | None) -> None:
+    """Set one basket's own volume; None makes it unlimited."""
+    if data_limit is not None and data_limit < 0:
         raise BasketError("data_limit cannot be negative")
     await _ensure_own(db, admin_id, basket_id)
     await db.execute(
         update(AdminBasket)
         .where(AdminBasket.admin_id == admin_id, AdminBasket.basket_id == basket_id)
-        .values(data_limit=int(data_limit))
+        .values(data_limit=None if data_limit is None else int(data_limit))
         .execution_options(synchronize_session=False)
     )
 
 
 async def add_basket_volume(db: AsyncSession, admin_id: int, basket_id: int, delta: int) -> None:
-    """Add (or remove) volume in one basket atomically; never below what was already used."""
+    """Add (or remove) volume in one basket atomically; never below what was already used.
+    Unlimited stays unlimited."""
     await _ensure_own(db, admin_id, basket_id)
     await db.execute(
         update(AdminBasket)
-        .where(AdminBasket.admin_id == admin_id, AdminBasket.basket_id == basket_id)
+        .where(
+            AdminBasket.admin_id == admin_id,
+            AdminBasket.basket_id == basket_id,
+            AdminBasket.data_limit.is_not(None),
+        )
         .values(data_limit=_greatest(AdminBasket.data_limit + int(delta), AdminBasket.used_traffic))
         .execution_options(synchronize_session=False)
     )

@@ -70,7 +70,10 @@ class AdminBasketsOut(BaseModel):
 
 
 class LimitBody(BaseModel):
-    data_limit: int | None = Field(default=None, ge=0)  # bytes; None = unlimited (shared only)
+    # bytes. Shared volume: None = unlimited. A basket: None = 0 (older callers send an int or nothing),
+    # so a basket becomes unlimited only with ``unlimited: true``.
+    data_limit: int | None = Field(default=None, ge=0)
+    unlimited: bool = False  # true = unlimited, whatever data_limit says
 
 
 class AddBody(BaseModel):
@@ -330,7 +333,7 @@ async def set_shared(
     username: str, body: LimitBody, db: AsyncSession = Depends(get_db), admin: AdminDetails = Depends(get_current)
 ):
     target = await _writable_target(db, admin, username)
-    await crud.set_shared_limit(db, target.id, body.data_limit)
+    await crud.set_shared_limit(db, target.id, None if body.unlimited else body.data_limit)
     await ops.apply_blocks(db, target.id)
     return await _admin_baskets(db, target)
 
@@ -363,7 +366,7 @@ async def set_basket(
     target = await _writable_target(db, admin, username)
     await _basket_or_404(db, basket_id)
     try:
-        await crud.set_basket_limit(db, target.id, basket_id, body.data_limit or 0)
+        await crud.set_basket_limit(db, target.id, basket_id, None if body.unlimited else (body.data_limit or 0))
     except crud.BasketError as exc:
         _refuse(str(exc), 400)
     await ops.apply_blocks(db, target.id)

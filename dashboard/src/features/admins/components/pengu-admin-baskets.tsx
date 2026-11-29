@@ -28,6 +28,8 @@ type Overview = { baskets: Basket[]; admins: AdminBaskets[] }
 
 const errorText = (error: any) => error?.data?.detail || error?.response?._data?.detail || error?.message || String(error)
 const adminBase = (username: string) => `/api/admin/by-username/${encodeURIComponent(username)}/baskets`
+/** A volume that counts as given: unlimited (null) or more than 0. */
+const hasVolume = (bytes: number | null | undefined) => bytes === null || (bytes ?? 0) > 0
 
 function Ltr({ children }: { children: React.ReactNode }) {
   return (
@@ -65,6 +67,8 @@ export type AdminBasketsState = ReturnType<typeof useAdminBaskets>
 
 /**
  * Per-basket volumes of the admin being edited (or created), kept as a draft until the dialog is saved.
+ * A basket's volume is bytes, where 0 is a real zero (the service uses only the overall volume), or
+ * null for unlimited.
  *
  * The overall (shared) volume is part of the same draft once the admin is in basket mode, or about to
  * be (some basket gets a volume): then the box shows its own overall field, where 0 is a real zero
@@ -81,7 +85,8 @@ export function useAdminBaskets({ open, username, canManage, dataLimit }: { open
     enabled: open && canManage && !!username,
     retry: false,
   })
-  const [draft, setDraft] = useState<Record<number, number> | null>(null)
+  // basket id -> bytes; null = unlimited
+  const [draft, setDraft] = useState<Record<number, number | null> | null>(null)
   // bytes; null = unlimited; undefined = not taken over yet (the upstream field still decides)
   const [overall, setOverallState] = useState<number | null | undefined>(undefined)
   const loadedFor = useRef<string | null>(null)
@@ -102,22 +107,22 @@ export function useAdminBaskets({ open, username, canManage, dataLimit }: { open
     loadedFor.current = key
     const data = current.data
     setOverallState(data?.basket_mode ? (data.shared?.data_limit ?? null) : undefined)
-    setDraft(Object.fromEntries((data?.baskets ?? []).map(b => [b.basket_id, b.data_limit ?? 0])))
+    setDraft(Object.fromEntries((data?.baskets ?? []).map(b => [b.basket_id, b.data_limit])))
   }, [open, username, current.data])
 
   const baskets = definitions.data?.baskets ?? []
   const visible = canManage && baskets.length > 0 && !!draft
   const inMode = !!current.data?.basket_mode
-  const ownsOverall = visible && (inMode || Object.values(draft ?? {}).some(v => v > 0))
+  const ownsOverall = visible && (inMode || Object.values(draft ?? {}).some(hasVolume))
 
   // The upstream data limit is unlimited when empty or 0.
   const upstreamOverall = () => {
     const v = dataLimitRef.current()
     return v && v > 0 ? v : null
   }
-  const setBasket = useCallback((id: number, bytes: number) => {
+  const setBasket = useCallback((id: number, bytes: number | null) => {
     // taking over the overall volume: it starts from what the upstream field says
-    if (bytes > 0) setOverallState(o => (o === undefined ? upstreamOverall() : o))
+    if (hasVolume(bytes)) setOverallState(o => (o === undefined ? upstreamOverall() : o))
     setDraft(d => ({ ...(d ?? {}), [id]: bytes }))
   }, [])
   const setOverall = useCallback((bytes: number | null) => setOverallState(bytes), [])
@@ -128,14 +133,19 @@ export function useAdminBaskets({ open, username, canManage, dataLimit }: { open
       if (!visible || !draft || !ownsOverall) return
       let state = username ? current.data : undefined
       const base = adminBase(target)
-      const wanted = baskets.map(b => ({ id: b.id, want: draft[b.id] ?? 0, have: state?.baskets.find(x => x.basket_id === b.id)?.data_limit ?? 0 }))
+      // null (unlimited) is a value of its own here, never "missing"
+      const limitOf = (id: number) => {
+        const row = state?.baskets.find(x => x.basket_id === id)
+        return row ? row.data_limit : 0
+      }
+      const wanted = baskets.map(b => ({ id: b.id, want: b.id in draft ? draft[b.id] : 0, have: limitOf(b.id) }))
       const changes = wanted.filter(w => w.want !== w.have)
       if (!state?.basket_mode) {
-        if (!changes.some(w => w.want > 0)) return
+        if (!changes.some(w => hasVolume(w.want))) return
         state = await fetcher<AdminBaskets>(`${base}/enable`, { method: 'POST' })
       }
       // the baskets first, then the overall volume: lowering it never cuts a service on the way
-      for (const w of changes) await fetcher(`${base}/${w.id}`, { method: 'PUT', body: { data_limit: w.want } })
+      for (const w of changes) await fetcher(`${base}/${w.id}`, { method: 'PUT', body: w.want === null ? { unlimited: true } : { data_limit: w.want } })
       const want = overall === undefined ? upstreamOverall() : overall
       if (want !== (state?.shared?.data_limit ?? null)) await fetcher(`${base}/shared`, { method: 'PUT', body: { data_limit: want } })
       await invalidateBasketQueries(client)
@@ -158,18 +168,40 @@ export function useAdminBaskets({ open, username, canManage, dataLimit }: { open
   }
 }
 
-function GbField({ label, value, onChange, used }: { label: string; value: number; onChange: (bytes: number) => void; used?: number }) {
+/** A basket's own volume: 0 is a real zero (only the overall volume is used), unlimited is a separate switch. */
+function BasketField({ label, value, onChange, used }: { label: string; value: number | null; onChange: (bytes: number | null) => void; used?: number }) {
   const { t } = useTranslation()
+  const unlimited = value == null
+  const showUsed = used != null && used > 0
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium">{label}</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium">{label}</span>
+        <label className="flex cursor-pointer items-center gap-2 text-xs">
+          <Checkbox checked={unlimited} onCheckedChange={v => onChange(v ? null : 0)} />
+          {t('adminRoles.unlimited', { defaultValue: 'Unlimited' })}
+        </label>
+      </div>
       <div className="relative">
-        <DecimalInput placeholder="0" value={value ? bytesToFormGigabytes(value) : null} onValueChange={v => onChange(v == null ? 0 : (gbToBytes(v) ?? 0))} emptyValue={undefined} className="pr-10" />
+        <DecimalInput
+          placeholder={unlimited ? t('adminRoles.unlimited', { defaultValue: 'Unlimited' }) : '0'}
+          value={unlimited || !value ? null : bytesToFormGigabytes(value)}
+          onValueChange={v => onChange(v == null ? 0 : (gbToBytes(v) ?? 0))}
+          emptyValue={undefined}
+          disabled={unlimited}
+          className="pr-10"
+        />
         <span className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs font-medium">{t('userDialog.gb', { defaultValue: 'GB' })}</span>
       </div>
-      {used != null && used > 0 && (
+      {(unlimited || showUsed) && (
         <p className="text-muted-foreground text-[11px]">
-          {t('trafficBaskets.used', { defaultValue: 'Used' })}: <Ltr>{formatBytes(used)}</Ltr>
+          {unlimited && t('trafficBaskets.basketUnlimitedHint', { defaultValue: 'Unlimited: this service never uses the overall volume and is never cut.' })}
+          {unlimited && showUsed && ' · '}
+          {showUsed && (
+            <>
+              {t('trafficBaskets.used', { defaultValue: 'Used' })}: <Ltr>{formatBytes(used ?? 0)}</Ltr>
+            </>
+          )}
         </p>
       )}
     </div>
@@ -236,7 +268,7 @@ export function AdminBasketFields({ state, dataLimitField }: { state: AdminBaske
           {state.ownsOverall ? <OverallField value={state.overall} onChange={state.setOverall} used={current?.basket_mode ? current.shared?.used_traffic : undefined} /> : dataLimitField}
         </div>
         {state.baskets.map(b => (
-          <GbField key={b.id} label={b.name} value={draft[b.id] ?? 0} onChange={v => state.setBasket(b.id, v)} used={current?.basket_mode ? usedOf(b.id) : undefined} />
+          <BasketField key={b.id} label={b.name} value={b.id in draft ? draft[b.id] : 0} onChange={v => state.setBasket(b.id, v)} used={current?.basket_mode ? usedOf(b.id) : undefined} />
         ))}
       </div>
       <p className="text-muted-foreground text-xs leading-5">
@@ -252,7 +284,7 @@ export function AdminBasketFields({ state, dataLimitField }: { state: AdminBaske
 
 /**
  * Data usage cell. For an admin in basket mode the bar is the sum of all its volumes (overall + every
- * basket; unlimited when the overall volume is), and each volume gets a small line under it.
+ * basket; unlimited when the overall volume or a basket is), and each volume gets a small line under it.
  */
 export function AdminUsageCell({
   username,
@@ -274,12 +306,13 @@ export function AdminUsageCell({
   const entry = data?.admins?.find(a => a.username === username)
   const inBaskets = !!entry?.basket_mode && !!entry.shared
   const shared = inBaskets ? entry!.shared! : null
-  const own = inBaskets ? entry!.baskets.filter(b => (b.data_limit ?? 0) > 0 || b.used_traffic > 0) : []
+  const own = inBaskets ? entry!.baskets.filter(b => hasVolume(b.data_limit) || b.used_traffic > 0) : []
   const lines = [
     ...own.map(b => ({ key: `b${b.basket_id}`, name: b.name, v: b as Volume })),
     ...(shared && ((shared.data_limit ?? 0) > 0 || shared.used_traffic > 0) ? [{ key: 'shared', name: t('trafficBaskets.sharedShort', { defaultValue: 'Overall' }), v: shared }] : []),
   ]
-  const total = shared ? (shared.data_limit == null ? null : shared.data_limit + own.reduce((n, b) => n + (b.data_limit ?? 0), 0)) : dataLimit
+  // unlimited as soon as the overall volume or any basket shown is
+  const total = shared ? (shared.data_limit == null || own.some(b => b.data_limit == null) ? null : shared.data_limit + own.reduce((n, b) => n + (b.data_limit ?? 0), 0)) : dataLimit
   const usedAll = shared ? shared.used_traffic + own.reduce((n, b) => n + b.used_traffic, 0) : used
   return (
     <div className="flex w-full flex-col">

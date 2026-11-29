@@ -82,21 +82,23 @@ function VolumeRow({ row }: { row: Row }) {
   const limit = v.data_limit ?? 0
   const usedShare = hasLimit ? Math.max(0, Math.min(100, ((limit - (v.remaining ?? 0)) / limit) * 100)) : 0
 
+  // A volume with a size always says «X left of Y», also when X is 0 (then in red if the service
+  // is cut); only a volume without a size of its own says what is going on in words.
   let status: ReactNode
   if (unlimited) status = t('trafficBaskets.unlimited', { defaultValue: 'Unlimited' })
-  else if (tone === 'out') status = overall ? t('trafficBaskets.usedUp', { defaultValue: 'Used up' }) : t('trafficBaskets.cut', { defaultValue: 'Used up, cut off' })
-  else if (overall && tone === 'none') status = t('trafficBaskets.none', { defaultValue: 'None' })
-  else if (tone === 'none') status = t('trafficBaskets.fromOverall', { defaultValue: 'Uses the overall volume' })
-  else
+  else if (hasLimit)
     status = (
       <Trans
         i18nKey="trafficBaskets.leftOf"
         defaults="<l>{{left}}</l> left of <t>{{total}}</t>"
-        values={{ left: formatBytes(v.remaining ?? 0), total: formatBytes(v.data_limit as number) }}
+        values={{ left: formatBytes(v.remaining ?? 0), total: formatBytes(limit) }}
         // each size is its own left-to-right island, or «از 1.95 TB» comes out as «از TB 1.95» in Persian
         components={{ l: <bdi dir="ltr" className={cn('font-semibold', TONE_TEXT[tone])} />, t: <bdi dir="ltr" /> }}
       />
     )
+  else if (tone === 'out') status = overall ? t('trafficBaskets.usedUp', { defaultValue: 'Used up' }) : t('trafficBaskets.cut', { defaultValue: 'Used up, cut off' })
+  else if (overall) status = t('trafficBaskets.none', { defaultValue: 'None' })
+  else status = t('trafficBaskets.fromOverall', { defaultValue: 'Uses the overall volume' })
 
   return (
     <div className="flex flex-col gap-1">

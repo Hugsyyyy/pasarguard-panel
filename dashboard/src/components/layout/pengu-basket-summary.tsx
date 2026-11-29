@@ -6,7 +6,7 @@ import { formatBytes } from '@/utils/formatByte'
 import { useQuery } from '@tanstack/react-query'
 import { Layers } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 
 type Volume = { data_limit: number | null; used_traffic: number; remaining: number | null; blocked: boolean }
 type MyBaskets = { basket_mode: boolean; shared: Volume | null; baskets: (Volume & { basket_id: number; name: string })[] }
@@ -41,9 +41,9 @@ function useRows(): Row[] | null {
 }
 
 /**
- * ok: has volume; low: little left (see LOW_SHARE); out: this service is cut (its own volume and the overall
- * one are both used up); none: nothing of its own left, but it still works from the overall
- * volume (or, for the overall row, there simply is no overall volume).
+ * ok: has volume; low: little left (see LOW_SHARE); out: this service is cut (its own volume and
+ * the overall one are both used up); none: nothing of its own left, but it still works from the
+ * overall volume (or, for the overall row, there simply is no overall volume).
  */
 type Tone = 'ok' | 'low' | 'out' | 'none'
 
@@ -69,7 +69,11 @@ const TONE_BAR: Record<Tone, string> = {
   none: 'bg-muted-foreground/40',
 }
 
-function VolumeRow({ row, compact = false }: { row: Row; compact?: boolean }) {
+/**
+ * One volume on one line: its name, then «7.98 TB left of 90.82 TB» (or what is going on when there
+ * is nothing to count), and a thin bar of what is left under it.
+ */
+function VolumeRow({ row }: { row: Row }) {
   const { t } = useTranslation()
   const { v, overall } = row
   const tone = toneOf(v, overall)
@@ -77,45 +81,41 @@ function VolumeRow({ row, compact = false }: { row: Row; compact?: boolean }) {
   const hasLimit = !unlimited && (v.data_limit ?? 0) > 0
   const share = hasLimit ? Math.max(0, Math.min(100, ((v.remaining ?? 0) / (v.data_limit as number)) * 100)) : 0
 
-  // the size goes in its own left-to-right island, so «از 1.95 TB» keeps its order in Persian
-  let note: ReactNode
-  if (unlimited) note = t('trafficBaskets.unlimited', { defaultValue: 'Unlimited' })
-  else if (tone === 'out' && overall) note = t('trafficBaskets.usedUp', { defaultValue: 'Used up' })
-  else if (tone === 'out') note = t('trafficBaskets.cutOff', { defaultValue: 'Used up, this service is cut' })
-  else if (overall && tone === 'none') note = t('trafficBaskets.noOverall', { defaultValue: 'No overall volume' })
-  else if (tone === 'none') note = t('trafficBaskets.fromOverall', { defaultValue: 'Uses the overall volume' })
+  let status: ReactNode
+  if (unlimited) status = t('trafficBaskets.unlimited', { defaultValue: 'Unlimited' })
+  else if (tone === 'out') status = overall ? t('trafficBaskets.usedUp', { defaultValue: 'Used up' }) : t('trafficBaskets.cut', { defaultValue: 'Used up, cut off' })
+  else if (overall && tone === 'none') status = t('trafficBaskets.none', { defaultValue: 'None' })
+  else if (tone === 'none') status = t('trafficBaskets.fromOverall', { defaultValue: 'Uses the overall volume' })
   else
-    note = (
-      <>
-        {t('trafficBaskets.of', { defaultValue: 'of' })}{' '}
-        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-          {formatBytes(v.data_limit as number)}
-        </span>
-      </>
+    status = (
+      <Trans
+        i18nKey="trafficBaskets.leftOf"
+        defaults="<l>{{left}}</l> left of <t>{{total}}</t>"
+        values={{ left: formatBytes(v.remaining ?? 0), total: formatBytes(v.data_limit as number) }}
+        // each size is its own left-to-right island, or «از 1.95 TB» comes out as «از TB 1.95» in Persian
+        components={{ l: <bdi dir="ltr" className={cn('font-semibold', TONE_TEXT[tone])} />, t: <bdi dir="ltr" /> }}
+      />
     )
 
   return (
-    <div className={cn('flex flex-col', compact ? 'gap-1' : 'gap-1.5')}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className={cn('min-w-0 truncate font-medium', compact ? 'text-xs' : 'text-sm', tone === 'out' && 'text-destructive')}>{row.name}</span>
-        <span dir="ltr" className={cn('shrink-0 font-bold tabular-nums', compact ? 'text-sm' : 'text-base', TONE_TEXT[tone])} style={{ unicodeBidi: 'isolate' }}>
-          {unlimited ? '∞' : formatBytes(v.remaining ?? 0)}
-        </span>
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+        <span className={cn('shrink-0 font-medium', tone === 'out' && 'text-destructive')}>{row.name}</span>
+        <span className={cn('ms-auto text-end', tone === 'out' ? 'text-destructive' : 'text-muted-foreground')}>{status}</span>
       </div>
-      {!unlimited && <Progress dir="ltr" value={hasLimit ? share : tone === 'out' ? 100 : 0} className={cn('bg-muted', compact ? 'h-1.5' : 'h-2')} indicatorClassName={TONE_BAR[tone]} />}
-      <span className={cn('text-[11px] leading-4', tone === 'out' ? 'text-destructive' : 'text-muted-foreground')}>{note}</span>
+      {hasLimit && <Progress dir="ltr" value={share} className="bg-muted h-1" indicatorClassName={TONE_BAR[tone]} />}
     </div>
   )
 }
 
-/** In the profile menu: the same volumes, a little smaller. */
+/** In the profile menu: the same volumes. */
 export function BasketSummary() {
   const rows = useRows()
   if (!rows?.length) return null
   return (
-    <div className="flex w-full flex-col gap-2.5 py-1">
+    <div className="flex w-full flex-col gap-2 py-0.5">
       {rows.map(row => (
-        <VolumeRow key={row.key} row={row} compact />
+        <VolumeRow key={row.key} row={row} />
       ))}
     </div>
   )
@@ -130,15 +130,13 @@ export function BasketRemaining() {
   const rows = useRows()
   if (!rows?.length) return null
   return (
-    <div className="bg-sidebar-accent/40 mx-2 mb-2 flex flex-col gap-3 rounded-lg border p-3">
-      <span className="flex items-center gap-2 text-sm font-semibold">
-        <span className="bg-primary/10 text-primary flex size-6 items-center justify-center rounded-md">
-          <Layers className="size-3.5" />
-        </span>
+    <div className="bg-sidebar-accent/40 mx-2 mb-1 flex flex-col gap-2 rounded-md border px-3 py-2">
+      <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+        <Layers className="size-3" />
         {t('trafficBaskets.remaining', { defaultValue: 'Remaining volume' })}
       </span>
       {rows.map((row, i) => (
-        <div key={row.key} className={cn(row.overall && i > 0 && 'border-t pt-3')}>
+        <div key={row.key} className={cn(row.overall && i > 0 && 'border-t pt-2')}>
           <VolumeRow row={row} />
         </div>
       ))}

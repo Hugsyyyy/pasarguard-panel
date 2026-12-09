@@ -6,7 +6,7 @@ import NodeActionsMenu from '@/features/nodes/components/node-actions-menu'
 import { CoresSimpleResponse, NodeResponse, NodeStatus } from '@/service/api'
 import { cn } from '@/lib/utils'
 import { Package, Server } from 'lucide-react'
-import { useXrayReleases } from '@/hooks/use-xray-releases'
+import { displayXrayVersion, useXrayReleases } from '@/hooks/use-xray-releases'
 import { useNodeReleases } from '@/hooks/use-node-releases'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -48,7 +48,7 @@ export const useNodeListColumns = ({
   canReadStats = true,
 }: UseNodeListColumnsProps) => {
   const { t } = useTranslation()
-  const { latestVersion: latestXrayVersion, hasUpdate: hasXrayUpdate } = useXrayReleases()
+  const { latestFor: latestXrayFor, hasUpdate: hasXrayUpdate } = useXrayReleases()
   const { latestVersion: latestNodeVersion, hasUpdate: hasNodeUpdate } = useNodeReleases()
 
   return useMemo<ListColumn<NodeResponse>[]>(
@@ -80,10 +80,11 @@ export const useNodeListColumns = ({
         header: t('version.title', { defaultValue: 'Version' }),
         width: '2fr',
         cell: node => {
-          const coreVersion = node.core_version ?? node.xray_version
+          const coreVersion = displayXrayVersion(node.core_version ?? node.xray_version)
           const resolvedCoreType = coresData?.cores?.find(c => c.id === node.core_config_id)?.type ?? null
           const isXrayBackend = resolvedCoreType !== 'wg'
           const coreUpdateVersion = node.xray_version ?? coreVersion
+          const latestXrayVersion = latestXrayFor(coreUpdateVersion) // pengu: newest of the node's own line
           const hasCoreUpdate = !!(isXrayBackend && coreUpdateVersion && latestXrayVersion && hasXrayUpdate(coreUpdateVersion))
           const hasNodeVersionUpdate = !!latestNodeVersion && !!node.node_version && hasNodeUpdate(node.node_version)
 
@@ -199,6 +200,6 @@ export const useNodeListColumns = ({
           ]
         : []),
     ],
-    [t, onEdit, onToggleStatus, coresData, canUpdate, canDelete, canReconnect, canUpdateCore, canReadStats, latestXrayVersion, hasXrayUpdate, latestNodeVersion, hasNodeUpdate],
+    [t, onEdit, onToggleStatus, coresData, canUpdate, canDelete, canReconnect, canUpdateCore, canReadStats, latestXrayFor, hasXrayUpdate, latestNodeVersion, hasNodeUpdate],
   )
 }

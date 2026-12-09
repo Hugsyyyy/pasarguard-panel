@@ -2360,7 +2360,11 @@
     "updating": "Обновление...",
     "updateAvailable": "Доступно обновление",
     "prerelease": "Предварительная версия",
-    "loadingReleases": "Загрузка релизов..."
+    "loadingReleases": "Загрузка релизов...",
+    "penguXray": "Наш Xray (pengu)",
+    "penguXrayHint": "Сразу закрывает соединения удалённого или ограниченного пользователя. Ставится только на ноду, где один раз запущен установщик pengu.",
+    "officialXray": "Официальный Xray",
+    "latestPengu": "Последний pengu"
   },
   "theme": {
     "title": "Тема",

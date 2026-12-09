@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { CoresSimpleResponse, NodeResponse } from '@/service/api'
-import { useXrayReleases } from '@/hooks/use-xray-releases'
+import { displayXrayVersion, useXrayReleases } from '@/hooks/use-xray-releases'
 import { useNodeReleases } from '@/hooks/use-node-releases'
 import NodeUsageDisplay from './node-usage-display'
 import NodeActionsMenu from './node-actions-menu'
@@ -46,12 +46,13 @@ export default function Node({
   const { t } = useTranslation()
   const dir = useDirDetection()
   const [showUpdateCoreDialog, setShowUpdateCoreDialog] = useState(false)
-  const { latestVersion: latestXrayVersion, hasUpdate: hasXrayUpdate } = useXrayReleases()
+  const { latestFor: latestXrayFor, hasUpdate: hasXrayUpdate } = useXrayReleases()
   const { latestVersion: latestNodeVersion, hasUpdate: hasNodeUpdate } = useNodeReleases()
-  const coreVersion = node.core_version ?? node.xray_version
+  const coreVersion = displayXrayVersion(node.core_version ?? node.xray_version)
   const resolvedCoreType = coresData?.cores?.find(c => c.id === node.core_config_id)?.type ?? null
   const isXrayBackend = resolvedCoreType !== 'wg'
   const coreUpdateVersion = node.xray_version ?? coreVersion
+  const latestXrayVersion = latestXrayFor(coreUpdateVersion) // pengu: newest of the node's own line
   const hasCoreUpdate = !!(isXrayBackend && coreUpdateVersion && latestXrayVersion && hasXrayUpdate(coreUpdateVersion))
   const hasNodeVersionUpdate = !!latestNodeVersion && !!node.node_version && hasNodeUpdate(node.node_version)
 

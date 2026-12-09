@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { queryClient } from '@/utils/query-client'
 import { useUpdateCore, NodeResponse } from '@/service/api'
-import { useXrayReleases } from '@/hooks/use-xray-releases'
+import { displayXrayVersion, isPenguXrayVersion, useXrayReleases } from '@/hooks/use-xray-releases'
 import { LoaderButton } from '@/components/ui/loader-button'
 import { Cpu, ExternalLink } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -29,19 +29,22 @@ export default function UpdateCoreDialog({ node, isOpen, onOpenChange }: UpdateC
   const [versionMode, setVersionMode] = useState<'list' | 'custom'>('list')
   const [customVersionError, setCustomVersionError] = useState<string>('')
   const updateCoreMutation = useUpdateCore()
-  const { latestVersion, releaseUrl, versions, isLoading: isLoadingReleases, hasUpdate } = useXrayReleases()
+  const { latestVersion, releaseUrl, versions, isLoading: isLoadingReleases, hasUpdate, penguVersions, latestPenguVersion, latestFor } = useXrayReleases()
 
-  const currentVersion = node.xray_version ?? node.core_version
-  const showUpdateBadge = currentVersion && latestVersion && hasUpdate(currentVersion)
+  // pengu: a node on our Xray reports X.Y.(Z*1000+N); show it as X.Y.Z-pengu.N
+  const currentVersion = displayXrayVersion(node.xray_version ?? node.core_version)
+  const isPenguNode = isPenguXrayVersion(currentVersion)
+  const showUpdateBadge = currentVersion && latestFor(currentVersion) && hasUpdate(currentVersion)
 
   React.useEffect(() => {
     if (isOpen) {
-      setSelectedVersion('latest')
+      // pengu: our own build is the default choice when there is one
+      setSelectedVersion(latestPenguVersion ?? 'latest')
       setCustomVersion('')
       setVersionMode('list')
       setCustomVersionError('')
     }
-  }, [isOpen])
+  }, [isOpen, latestPenguVersion])
 
   const validateCustomVersion = (version: string): boolean => {
     if (!version.trim()) {
@@ -143,6 +146,11 @@ export default function UpdateCoreDialog({ node, isOpen, onOpenChange }: UpdateC
                 <span className={cn('text-sm font-medium', dir === 'rtl' && 'text-right')}>{t('version.currentVersion', { defaultValue: 'Current Version' })}</span>
                 <div className={cn('flex items-center gap-2', dir === 'rtl' && 'flex-row-reverse')}>
                   <span className="font-mono text-sm">{currentVersion}</span>
+                  {isPenguNode && (
+                    <Badge variant="outline" className="border-primary/30 text-primary text-[10px]">
+                      pengu
+                    </Badge>
+                  )}
                   {showUpdateBadge && (
                     <Badge variant="outline" className="border-amber-500/20 bg-amber-500/10 text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300">
                       {t('nodeModal.updateAvailable', { defaultValue: 'Update Available' })}
@@ -158,6 +166,19 @@ export default function UpdateCoreDialog({ node, isOpen, onOpenChange }: UpdateC
                   <span className="font-mono text-sm font-semibold">{latestVersion}</span>
                   {releaseUrl && (
                     <a href={releaseUrl} target="_blank" rel="no-referrer" className="text-muted-foreground hover:text-foreground transition-colors" onClick={e => e.stopPropagation()}>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+            {latestPenguVersion && (
+              <div className="flex items-center justify-between border-t pt-2">
+                <span className={cn('text-sm font-medium', dir === 'rtl' && 'text-right')}>{t('nodeModal.latestPengu', { defaultValue: 'Latest pengu' })}</span>
+                <div className={cn('flex items-center gap-2', dir === 'rtl' && 'flex-row-reverse')}>
+                  <span className="font-mono text-sm font-semibold">{latestPenguVersion}</span>
+                  {penguVersions[0]?.url && (
+                    <a href={penguVersions[0].url} target="_blank" rel="no-referrer" className="text-muted-foreground hover:text-foreground transition-colors" onClick={e => e.stopPropagation()}>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
@@ -186,6 +207,47 @@ export default function UpdateCoreDialog({ node, isOpen, onOpenChange }: UpdateC
                 ) : (
                   <ScrollArea className="h-[200px] rounded-md border sm:h-[280px]">
                     <div className="space-y-1 p-2">
+                      {penguVersions.length > 0 && (
+                        <>
+                          <div dir={dir} className={cn('px-1 pt-1', dir === 'rtl' && 'text-right')}>
+                            <div className="text-xs font-semibold">{t('nodeModal.penguXray', { defaultValue: 'Our Xray (pengu)' })}</div>
+                            <div className="text-muted-foreground text-[11px] leading-snug">
+                              {t('nodeModal.penguXrayHint', {
+                                defaultValue: 'Closes the open connections of a user who is removed or limited. Installs only on a node where the pengu installer has been run once.',
+                              })}
+                            </div>
+                          </div>
+                          {penguVersions.map(release => (
+                            <button
+                              key={`pengu-${release.version}`}
+                              type="button"
+                              onClick={() => setSelectedVersion(release.version)}
+                              className={cn(
+                                'w-full rounded-md px-3 py-2 text-left text-sm transition-all',
+                                'hover:bg-accent hover:text-accent-foreground',
+                                'border-2',
+                                selectedVersion === release.version ? 'border-primary bg-accent text-accent-foreground' : 'border-transparent',
+                                dir === 'rtl' && 'text-right',
+                              )}
+                            >
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono">{release.version}</span>
+                                  {release.version === latestPenguVersion && (
+                                    <Badge variant="secondary" className="text-[10px] font-medium">
+                                      {t('nodeModal.latest', { defaultValue: 'Latest' })}
+                                    </Badge>
+                                  )}
+                                </div>
+                                {selectedVersion === release.version && <div className="bg-primary h-2 w-2 rounded-full" />}
+                              </div>
+                            </button>
+                          ))}
+                          <div dir={dir} className={cn('border-t px-1 pt-2 text-xs font-semibold', dir === 'rtl' && 'text-right')}>
+                            {t('nodeModal.officialXray', { defaultValue: 'Official Xray' })}
+                          </div>
+                        </>
+                      )}
                       {latestVersion && (
                         <button
                           type="button"

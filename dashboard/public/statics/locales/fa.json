@@ -2266,7 +2266,11 @@
     "updating": "در حال به‌روزرسانی...",
     "updateAvailable": "به‌روزرسانی موجود است",
     "prerelease": "نسخه پیش‌انتشار",
-    "loadingReleases": "در حال بارگذاری نسخه‌ها..."
+    "loadingReleases": "در حال بارگذاری نسخه‌ها...",
+    "penguXray": "Xray خودمان (pengu)",
+    "penguXrayHint": "اتصال کاربری را که حذف یا محدود می‌شود فوراً می‌بندد. فقط روی نودی نصب می‌شود که نصاب pengu یک بار رویش اجرا شده باشد.",
+    "officialXray": "Xray رسمی",
+    "latestPengu": "آخرین pengu"
   },
   "nodes": {
     "title": "گره‌ها",

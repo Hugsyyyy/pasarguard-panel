@@ -351,7 +351,12 @@ class UserIPListAll(BaseModel):
 
 
 class NodeCoreUpdate(BaseModel):
-    core_version: str = Field(default="latest", pattern=r"^(latest|v?\d+\.\d+\.\d+)$", examples=["v25.8.31"])
+    # pengu: also a pengu Xray release, vX.Y.Z-pengu.N (see app/utils/pengu_xray.py).
+    core_version: str = Field(
+        default="latest",
+        pattern=r"^(latest|v?\d+\.\d+\.\d+(-pengu\.[1-9]\d{0,2})?)$",
+        examples=["v25.8.31", "v26.10.31-pengu.2"],
+    )
 
     @field_validator("core_version")
     @classmethod

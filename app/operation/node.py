@@ -78,6 +78,7 @@ from app.node.manager_sync import publish_node_sync
 from app.node.nats_memory import clear_bridge_memory_for_node
 from app.operation import BaseOperation, OperatorType
 from app.utils.logger import get_logger
+from app.utils.pengu_xray import to_node_version
 from config import runtime_settings
 
 MAX_MESSAGE_LENGTH = 128
@@ -1417,8 +1418,11 @@ class NodeOperation(BaseOperation):
         node = await node_manager.get_node(node_id)
         if node is None:
             await self.raise_error(message="Node not found", code=404)
+        payload = node_core_update.model_dump(mode="json")
+        # pengu: a pengu Xray release goes to the node as vX.Y.(Z*1000+N).
+        payload["core_version"] = to_node_version(payload["core_version"])
         try:
-            response = await node.update_core(node_core_update.model_dump(mode="json"))
+            response = await node.update_core(payload)
         except NodeAPIError as e:
             await self.raise_error(message=e.detail, code=e.code)
         await self._mark_node_reconnecting_after_update(db, node_id, node)

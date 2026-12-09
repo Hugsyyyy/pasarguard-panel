@@ -2482,7 +2482,11 @@
     "updating": "Updating...",
     "updateAvailable": "Update Available",
     "prerelease": "Pre-release",
-    "loadingReleases": "Loading releases..."
+    "loadingReleases": "Loading releases...",
+    "penguXray": "Our Xray (pengu)",
+    "penguXrayHint": "Closes the open connections of a user who is removed or limited. Installs only on a node where the pengu installer has been run once.",
+    "officialXray": "Official Xray",
+    "latestPengu": "Latest pengu"
   },
   "theme": {
     "title": "Theme",

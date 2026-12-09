@@ -2428,7 +2428,11 @@
     "updating": "更新中...",
     "updateAvailable": "有更新可用",
     "prerelease": "预发布版本",
-    "loadingReleases": "正在加载版本..."
+    "loadingReleases": "正在加载版本...",
+    "penguXray": "我们的 Xray (pengu)",
+    "penguXrayHint": "立即关闭被删除或受限用户的连接。仅可安装在运行过一次 pengu 安装脚本的节点上。",
+    "officialXray": "官方 Xray",
+    "latestPengu": "最新 pengu"
   },
   "theme": {
     "title": "主题",

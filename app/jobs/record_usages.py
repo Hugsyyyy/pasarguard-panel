@@ -1054,6 +1054,13 @@ async def _record_user_usages_impl():
                 # preferable to aborting the rest of the usage accounting cycle.
                 logger.exception("Failed to update throttled user online timestamps")
             logger.debug(f"Updated {len(valid_users_usage)} users")
+            # Pengu fork: cut users who went over their limit in this tick (app/jobs/pengu_limit_now.py).
+            try:
+                from app.jobs.pengu_limit_now import limit_users_now
+
+                await limit_users_now([int(usage["uid"]) for usage in valid_users_usage])
+            except Exception:
+                logger.exception("Failed to limit users right after usage recording")
 
         # Update Admin table with concurrency control
         if admin_usage:

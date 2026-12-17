@@ -9,7 +9,7 @@ import { type AdminDetails } from '@/service/api'
 import { ChevronsUpDown, KeyRound, LogOut, UserRoundKey, UsersIcon, UserCircle, ChartPie, ChartNoAxesColumn, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { formatBytes } from '@/utils/formatByte'
+import { formatAdminVolume } from '@/utils/formatByte'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { removeAuthToken } from '@/utils/authStorage'
@@ -119,8 +119,8 @@ export function NavUser({
                         <span className="text-muted-foreground">{t('admins.used.traffic')}</span>
                         <span className="font-medium">
                           <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                            {formatBytes(usedTraffic)}
-                            {hasDataLimit ? ` / ${formatBytes(dataLimit)}` : ''}
+                            {formatAdminVolume(usedTraffic)}
+                            {hasDataLimit ? ` / ${formatAdminVolume(dataLimit)}` : ''}
                           </span>
                         </span>
                       </div>
@@ -135,7 +135,7 @@ export function NavUser({
                       <span className="text-muted-foreground">{t('statistics.totalUsage')}</span>
                       <span className="font-medium">
                         <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                          {formatBytes(admin?.lifetime_used_traffic || 0)}
+                          {formatAdminVolume(admin?.lifetime_used_traffic || 0)}
                         </span>
                       </span>
                     </div>
@@ -197,8 +197,8 @@ export function NavUser({
                   <div className="text-muted-foreground flex items-center gap-2 text-xs">
                     <ChartPie className="size-3" />
                     <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                      {formatBytes(usedTraffic)}
-                      {hasDataLimit ? ` / ${formatBytes(dataLimit)}` : ''}
+                      {formatAdminVolume(usedTraffic)}
+                      {hasDataLimit ? ` / ${formatAdminVolume(dataLimit)}` : ''}
                     </span>
                   </div>
                 )}
@@ -228,8 +228,8 @@ export function NavUser({
                         <span>
                           {t('admins.used.traffic')}:{' '}
                           <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                            {formatBytes(usedTraffic)}
-                            {hasDataLimit ? ` / ${formatBytes(dataLimit)}` : ''}
+                            {formatAdminVolume(usedTraffic)}
+                            {hasDataLimit ? ` / ${formatAdminVolume(dataLimit)}` : ''}
                           </span>
                         </span>
                       </div>
@@ -241,7 +241,7 @@ export function NavUser({
                       <span>
                         {t('statistics.totalUsage')}:{' '}
                         <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                          {formatBytes(admin?.lifetime_used_traffic || 0)}
+                          {formatAdminVolume(admin?.lifetime_used_traffic || 0)}
                         </span>
                       </span>
                     </div>

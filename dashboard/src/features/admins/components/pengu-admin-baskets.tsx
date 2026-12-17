@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getGroupsSimple } from '@/service/api'
 import { fetcher } from '@/service/http'
-import { bytesToFormGigabytes, formatBytes, gbToBytes } from '@/utils/formatByte'
+import { bytesToFormGigabytes, formatAdminVolume, gbToBytes } from '@/utils/formatByte'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Layers, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -199,7 +199,7 @@ function BasketField({ label, value, onChange, used }: { label: string; value: n
           {unlimited && showUsed && ' · '}
           {showUsed && (
             <>
-              {t('trafficBaskets.used', { defaultValue: 'Used' })}: <Ltr>{formatBytes(used ?? 0)}</Ltr>
+              {t('trafficBaskets.used', { defaultValue: 'Used' })}: <Ltr>{formatAdminVolume(used ?? 0)}</Ltr>
             </>
           )}
         </p>
@@ -239,7 +239,7 @@ function OverallField({ value, onChange, used }: { value: number | null; onChang
         {used != null && used > 0 && (
           <>
             {' · '}
-            {t('trafficBaskets.used', { defaultValue: 'Used' })}: <Ltr>{formatBytes(used)}</Ltr>
+            {t('trafficBaskets.used', { defaultValue: 'Used' })}: <Ltr>{formatAdminVolume(used)}</Ltr>
           </>
         )}
       </p>
@@ -316,12 +316,21 @@ export function AdminUsageCell({
   const usedAll = shared ? shared.used_traffic + own.reduce((n, b) => n + b.used_traffic, 0) : used
   return (
     <div className="flex w-full flex-col">
-      <UsageSliderCompact isMobile={isMobile} total={total} used={usedAll} totalUsedTraffic={lifetimeUsed} status={status} />
+      <UsageSliderCompact
+        isMobile={isMobile}
+        total={total}
+        used={usedAll}
+        totalUsedTraffic={lifetimeUsed}
+        status={status}
+        showMobileQuota
+        formatVolume={formatAdminVolume}
+        zeroIsUnlimited={!inBaskets}
+      />
       {lines.length > 0 && (
         <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] leading-4">
           {lines.map(({ key, name, v }) => (
             <span key={key} className={v.blocked ? 'text-destructive' : undefined}>
-              {name}: <Ltr>{v.data_limit == null ? '∞' : `${formatBytes(v.used_traffic)} / ${formatBytes(v.data_limit)}`}</Ltr>
+              {name}: <Ltr>{v.data_limit == null ? '∞' : `${formatAdminVolume(v.used_traffic)} / ${formatAdminVolume(v.data_limit)}`}</Ltr>
             </span>
           ))}
         </div>

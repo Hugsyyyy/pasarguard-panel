@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { bytesToFormGigabytes, formGigabytesToBytes, gbToBytes } from './formatByte.ts'
+import { bytesToFormGigabytes, formatAdminVolume, formatBytes, formGigabytesToBytes, gbToBytes } from './formatByte.ts'
 
 test('an unchanged data limit keeps the stored bytes instead of the two-decimal form value', () => {
   // 1.5 GB (decimal) shows as 1.4 GiB in the form; saving 1.4 used to store 1503238554 bytes
@@ -23,4 +23,16 @@ test('without a stored limit the form value is converted as before', () => {
   assert.equal(formGigabytesToBytes(1.4, null), gbToBytes(1.4))
   assert.equal(formGigabytesToBytes(0, 0), 0)
   assert.equal(formGigabytesToBytes('', 1500000000), undefined)
+})
+
+test('reseller usage, limits and remaining volume use the same GB as the edit form', () => {
+  const quota = gbToBytes(24100)!
+  const used = gbToBytes(21964.8)!
+  assert.equal(formatAdminVolume(quota), '24,100 GB')
+  assert.equal(formatAdminVolume(used), '21,964.8 GB')
+  assert.equal(formatAdminVolume(quota - used), '2,135.2 GB')
+  assert.equal(formatAdminVolume(gbToBytes(1024)!), '1,024 GB')
+  assert.equal(formatAdminVolume(0), '0 GB')
+  assert.equal(formatAdminVolume(gbToBytes(0.001)!), '0.001 GB')
+  assert.equal(formatBytes(quota), '23.54 TB')
 })

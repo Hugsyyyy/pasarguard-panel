@@ -51,6 +51,13 @@ export function bytesToFormGigabytes(bytes: number | null | undefined): number {
   return rounded2
 }
 
+// Keep reseller quotas in the same unit and precision as the admin form.
+const adminGB = new Intl.NumberFormat('en-US', { maximumFractionDigits: 9 })
+
+export function formatAdminVolume(bytes: number): string {
+  return `${adminGB.format(bytesToFormGigabytes(bytes))} GB`
+}
+
 /**
  * Converts GB to bytes
  * @param gb - The value in GB (can be string, number, null, or undefined)

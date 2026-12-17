@@ -2,7 +2,7 @@
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { fetcher } from '@/service/http'
-import { formatBytes } from '@/utils/formatByte'
+import { formatAdminVolume } from '@/utils/formatByte'
 import { useQuery } from '@tanstack/react-query'
 import { Layers } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -70,7 +70,7 @@ const TONE_BAR: Record<Tone, string> = {
 }
 
 /**
- * One volume on one line: its name, then «7.98 TB left of 90.82 TB» (or what is going on when there
+ * One volume on one line: its name, then «8,172 GB left of 93,000 GB» (or what is going on when there
  * is nothing to count), and a thin bar of how much of it is used (fuller = less left).
  */
 function VolumeRow({ row }: { row: Row }) {
@@ -91,8 +91,8 @@ function VolumeRow({ row }: { row: Row }) {
       <Trans
         i18nKey="trafficBaskets.leftOf"
         defaults="<l>{{left}}</l> left of <t>{{total}}</t>"
-        values={{ left: formatBytes(v.remaining ?? 0), total: formatBytes(limit) }}
-        // each size is its own left-to-right island, or «از 1.95 TB» comes out as «از TB 1.95» in Persian
+        values={{ left: formatAdminVolume(v.remaining ?? 0), total: formatAdminVolume(limit) }}
+        // each size is its own left-to-right island, or «از 2,000 GB» comes out as «از GB 2,000» in Persian
         components={{ l: <bdi dir="ltr" className={cn('font-semibold', TONE_TEXT[tone])} />, t: <bdi dir="ltr" /> }}
       />
     )

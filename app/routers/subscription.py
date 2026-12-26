@@ -101,5 +101,6 @@ async def user_subscription_with_client_type(
         token=token,
         client_type=client_type,
         request_url=str(request.url),
+        user_agent=request.headers.get("User-Agent", ""),
         **headers.model_dump(),
     )

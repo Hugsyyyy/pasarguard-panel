@@ -34,6 +34,7 @@ from app.subscription.share import (
     inject_body_placement,
     setup_format_variables,
 )
+from app.subscription.xray_client import subscription_variant
 from app.utils.hwid import resolve_effective_hwid_settings
 from app.utils.performance import phase
 
@@ -337,7 +338,9 @@ class SubscriptionOperation(BaseOperation):
         # Only include headers that have values
         return {k: v for k, v in headers.items() if v}
 
-    async def fetch_config(self, user: UsersResponseWithInbounds, client_type: ConfigFormat) -> tuple[str | bytes, str]:
+    async def fetch_config(
+        self, user: UsersResponseWithInbounds, client_type: ConfigFormat, *, flat_vless: bool = False
+    ) -> tuple[str | bytes, str]:
         # Get client configuration
         config = client_config.get(client_type, {})
         sub_settings = await subscription_settings()
@@ -347,7 +350,7 @@ class SubscriptionOperation(BaseOperation):
         return (
             await generate_subscription(
                 user=user,
-                config_format=config.get("config_format", ""),
+                config_format="xray_flat" if flat_vless else config.get("config_format", ""),
                 as_base64=config.get("as_base64", ""),
                 randomize_order=randomize_order,
             ),
@@ -526,8 +529,9 @@ class SubscriptionOperation(BaseOperation):
 
             # Update user subscription info
             await user_sub_update(db, db_user.id, user_agent, ip=ip, hwid=x_hwid)
+            client_type, flat_vless = subscription_variant(client_type, user_agent)
             with phase("subscription.render"):
-                conf, media_type = await self.fetch_config(user, client_type)
+                conf, media_type = await self.fetch_config(user, client_type, flat_vless=flat_vless)
 
             # If disable_sub_template is True and it's a browser request, use inline to view instead of download
             inline_view = sub_settings.disable_sub_template and is_browser_request
@@ -602,6 +606,7 @@ class SubscriptionOperation(BaseOperation):
         x_device_os: str | None = None,
         x_ver_os: str | None = None,
         x_device_model: str | None = None,
+        user_agent: str = "",
     ):
         """Provides a subscription link based on the specified client type (e.g., Clash, V2Ray)."""
         sub_settings: SubSettings = await subscription_settings()
@@ -642,8 +647,9 @@ class SubscriptionOperation(BaseOperation):
             response_headers = self.sanitize_response_headers(response_headers)
         except ValueError as exc:
             await self.raise_error(message=str(exc), code=400)
+        _, flat_vless = subscription_variant(client_type, user_agent, explicit=True)
         with phase("subscription.render"):
-            conf, media_type = await self.fetch_config(user, client_type)
+            conf, media_type = await self.fetch_config(user, client_type, flat_vless=flat_vless)
 
         response_headers, body_lines = self._split_headers_for_placement(
             response_headers, sub_settings.header_placement, client_type
@@ -854,6 +860,7 @@ class SubscriptionOperation(BaseOperation):
                 await self.raise_error(message="Client not supported", code=406)
 
             # If disable_sub_template is True and it's a browser request, use inline to view instead of download
+            client_type, _ = subscription_variant(client_type, user_agent)
             inline_view = sub_settings.disable_sub_template and is_browser_request
             response_headers = self.create_response_headers(
                 user,

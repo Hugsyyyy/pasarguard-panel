@@ -28,6 +28,8 @@ class XrayConfiguration(BaseSubscription):
         xray_template_content: str | None = None,
         user_agent_template_content: str | None = None,
         grpc_user_agent_template_content: str | None = None,
+        *,
+        flat_vless: bool = False,
     ):
         """Initialize an empty subscription builder from optional JSON templates.
 
@@ -40,6 +42,7 @@ class XrayConfiguration(BaseSubscription):
             user_agent_template_content=user_agent_template_content,
             grpc_user_agent_template_content=grpc_user_agent_template_content,
         )
+        self.flat_vless = flat_vless
         self.config = []
         self.template = json.loads(xray_template_content) if xray_template_content else {}
 
@@ -643,7 +646,13 @@ class XrayConfiguration(BaseSubscription):
             else:
                 path = self.get_grpc_gun(path)
 
-        if protocol_type in vnext_protocols:
+        if protocol_type == "vless" and self.flat_vless:
+            outbound = {
+                "protocol": protocol_type,
+                "tag": "proxy",
+                "settings": {"address": address, "port": self._select_port(inbound.port), **user_settings},
+            }
+        elif protocol_type in vnext_protocols:
             outbound = {
                 "protocol": protocol_type,
                 "tag": "proxy",

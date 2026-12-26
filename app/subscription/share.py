@@ -44,6 +44,8 @@ XRAY_ONLY_NETWORKS = frozenset({"xdrive"})
 def _build_subscription_config(
     config_format: str,
     client_templates: dict[str, str],
+    *,
+    flat_vless: bool = False,
 ) -> (
     StandardLinks
     | XrayConfiguration
@@ -83,6 +85,7 @@ def _build_subscription_config(
     if config_format == "xray":
         return XrayConfiguration(
             xray_template_content=client_templates["XRAY_SUBSCRIPTION_TEMPLATE"],
+            flat_vless=flat_vless,
             **common_kwargs,
         )
     return None
@@ -94,11 +97,15 @@ async def generate_subscription(
     as_base64: bool,
     randomize_order: bool = False,
 ) -> str | bytes:
+    flat_vless = config_format == "xray_flat"
     cache_key = make_sub_config_key(user, config_format, as_base64, randomize_order)
+    if flat_vless:
+        config_format = "xray"
+
     async def render() -> str | bytes:
         client_templates = await subscription_client_templates()
         xray_template_overrides = await subscription_xray_templates() if config_format == "xray" else None
-        conf = _build_subscription_config(config_format, client_templates)
+        conf = _build_subscription_config(config_format, client_templates, flat_vless=flat_vless)
         if conf is None:
             raise ValueError(f'Unsupported format "{config_format}"')
 

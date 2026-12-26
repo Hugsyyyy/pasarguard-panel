@@ -1,4 +1,4 @@
-"""Select the VLESS JSON schema without duplicating complete subscription rules."""
+"""Select the outbound schema without changing the configured subscription format."""
 
 import re
 
@@ -9,20 +9,14 @@ _NG = re.compile(r"^v2rayNG(?:[/ -]+v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?![\d.]))?
 _CORE = re.compile(r"\bXray(?:-core)?[/ ]+v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?![\d.])", re.IGNORECASE)
 
 
-def subscription_variant(target: ConfigFormat, user_agent: str, *, explicit: bool = False) -> tuple[ConfigFormat, bool]:
-    """Respect panel rules. Use link fallback only for unidentifiable automatic JSON clients."""
+def uses_flat_outbounds(target: ConfigFormat, user_agent: str) -> bool:
+    """Only opt in on a known core or client version, preserving legacy JSON otherwise."""
     if target != ConfigFormat.xray:
-        return target, False
+        return False
 
     core = _CORE.search(user_agent)
     if core:
-        return target, tuple(map(int, core.groups())) >= (26, 12, 22)
+        return tuple(map(int, core.groups())) >= (26, 12, 22)
 
     client = _NG.match(user_agent)
-    if client and client.group(1):
-        return target, tuple(map(int, client.groups())) >= (2, 4, 8)
-
-    # Keep configured JSON clients on their existing format unless they report a newer core.
-    if explicit or user_agent.lower().startswith(("happ", "streisand", "v2box", "inhive")):
-        return target, False
-    return ConfigFormat.links_base64, False
+    return bool(client and client.group(1) and tuple(map(int, client.groups())) >= (2, 4, 8))

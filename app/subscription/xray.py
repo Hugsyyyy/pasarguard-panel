@@ -22,6 +22,38 @@ from . import BaseSubscription
 from .base import dumps_compact
 
 
+def _flatten_outbound(outbound: dict) -> dict:
+    """Convert single-target legacy JSON, including proxies embedded in custom templates."""
+    if not isinstance(outbound, dict):
+        return outbound
+    protocol = outbound.get("protocol")
+    if protocol in ("vless", "vmess"):
+        field = "vnext"
+    elif protocol in ("trojan", "shadowsocks", "http", "socks"):
+        field = "servers"
+    else:
+        return outbound
+
+    settings = outbound.get("settings")
+    if not isinstance(settings, dict):
+        return outbound
+    endpoints = settings.get(field)
+    if not isinstance(endpoints, list) or len(endpoints) != 1 or not isinstance(endpoints[0], dict):
+        return outbound
+
+    # Copy before merging: self.template is shared across generated configurations.
+    flat = {**settings, **endpoints[0]}
+    del flat[field]
+    users = flat.pop("users", None)
+    if users:
+        if not isinstance(users, list) or len(users) != 1 or not isinstance(users[0], dict):
+            return outbound
+        flat.update(users[0])
+    if protocol == "vmess":
+        flat.pop("alterId", None)
+    return {**outbound, "settings": flat}
+
+
 class XrayConfiguration(BaseSubscription):
     def __init__(
         self,
@@ -29,7 +61,7 @@ class XrayConfiguration(BaseSubscription):
         user_agent_template_content: str | None = None,
         grpc_user_agent_template_content: str | None = None,
         *,
-        flat_vless: bool = False,
+        flat_outbounds: bool = False,
     ):
         """Initialize an empty subscription builder from optional JSON templates.
 
@@ -42,7 +74,7 @@ class XrayConfiguration(BaseSubscription):
             user_agent_template_content=user_agent_template_content,
             grpc_user_agent_template_content=grpc_user_agent_template_content,
         )
-        self.flat_vless = flat_vless
+        self.flat_outbounds = flat_outbounds
         self.config = []
         self.template = json.loads(xray_template_content) if xray_template_content else {}
 
@@ -78,6 +110,8 @@ class XrayConfiguration(BaseSubscription):
         json_template = json.loads(template_content) if template_content is not None else self.template.copy()
         json_template["remarks"] = remarks
         json_template["outbounds"] = outbounds + json_template["outbounds"]
+        if self.flat_outbounds:
+            json_template["outbounds"] = [_flatten_outbound(item) for item in json_template["outbounds"]]
         self.config.append(json_template)
 
     def render(self):
@@ -646,13 +680,7 @@ class XrayConfiguration(BaseSubscription):
             else:
                 path = self.get_grpc_gun(path)
 
-        if protocol_type == "vless" and self.flat_vless:
-            outbound = {
-                "protocol": protocol_type,
-                "tag": "proxy",
-                "settings": {"address": address, "port": self._select_port(inbound.port), **user_settings},
-            }
-        elif protocol_type in vnext_protocols:
+        if protocol_type in vnext_protocols:
             outbound = {
                 "protocol": protocol_type,
                 "tag": "proxy",

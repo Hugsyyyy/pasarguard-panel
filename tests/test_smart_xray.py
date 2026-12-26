@@ -7,7 +7,8 @@ import pytest
 from app.models.settings import ConfigFormat
 from app.models.subscription import SubscriptionInboundData, TLSConfig, WebSocketTransportConfig
 from app.subscription import config_cache, share
-from app.subscription.xray_client import subscription_variant
+from app.subscription.xray import _flatten_outbound
+from app.subscription.xray_client import uses_flat_outbounds
 
 
 @pytest.mark.parametrize(
@@ -24,16 +25,15 @@ from app.subscription.xray_client import subscription_variant
     ],
 )
 def test_version_detection(agent, flat):
-    assert subscription_variant(ConfigFormat.xray, agent) == (ConfigFormat.xray, flat)
+    assert uses_flat_outbounds(ConfigFormat.xray, agent) is flat
 
 
 def test_unknown_clients_and_explicit_formats():
     for agent in ("", "v2rayNG", "v2rayNG/dev", "other"):
-        assert subscription_variant(ConfigFormat.xray, agent) == (ConfigFormat.links_base64, False)
-        assert subscription_variant(ConfigFormat.xray, agent, explicit=True) == (ConfigFormat.xray, False)
+        assert not uses_flat_outbounds(ConfigFormat.xray, agent)
     for target in ConfigFormat:
         if target != ConfigFormat.xray:
-            assert subscription_variant(target, "v2rayNG/2.4.8") == (target, False)
+            assert not uses_flat_outbounds(target, "v2rayNG/2.4.8")
 
 
 @pytest.mark.asyncio
@@ -85,3 +85,37 @@ async def test_cached_xray_templates_are_isolated(monkeypatch):
                 assert settings["vnext"][0]["users"][0]["id"] == uid
     finally:
         config_cache.clear_sub_config_cache()
+
+
+@pytest.mark.parametrize("protocol", ["vless", "vmess", "trojan", "shadowsocks", "http", "socks"])
+def test_flat_outbound_keeps_template_and_stream_settings(protocol):
+    endpoint = {"address": "test.example", "port": 443}
+    field = "servers"
+    if protocol in ("vless", "vmess"):
+        field = "vnext"
+        account = {"id": "test"}
+        endpoint["users"] = [{**account, "alterId": 0} if protocol == "vmess" else account]
+    elif protocol in ("http", "socks"):
+        account = {"user": "test", "pass": "example"}
+        endpoint["users"] = [account]
+    else:
+        account = {"password": "example"}
+        endpoint.update(account)
+    original = {
+        "tag": "proxy",
+        "protocol": protocol,
+        "settings": {field: [endpoint]},
+        "streamSettings": {"network": "ws"},
+    }
+    snapshot = json.dumps(original)
+    result = _flatten_outbound(original)
+    assert result["settings"] == {"address": "test.example", "port": 443, **account}
+    assert result["streamSettings"] == original["streamSettings"]
+    assert json.dumps(original) == snapshot
+    assert _flatten_outbound(result) == result
+
+
+@pytest.mark.parametrize("protocol", ["wireguard", "hysteria", "masque", "freedom", "blackhole"])
+def test_other_outbounds_unchanged(protocol):
+    outbound = {"protocol": protocol, "settings": {"address": "test.example", "port": 443}}
+    assert _flatten_outbound(outbound) == outbound
